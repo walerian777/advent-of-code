@@ -4,12 +4,14 @@ import (
 				"fmt"
 				"os"
 				"bufio"
+				"sort"
 				"strconv"
 				"strings"
 )
 
 func main() {
 				fmt.Println(part1())
+				fmt.Println(part2())
 }
 
 type Ins struct {
@@ -120,4 +122,152 @@ func part1() string {
 				}
 				c := coords["SHOVEL"]
 				return fmt.Sprintf("%d,%d", c[0], c[1])
+}
+
+const eps = 1e-10
+
+func part2() string {
+				file, err := os.Open("input")
+				if err != nil {
+								panic("fopen")
+				}
+				defer func() {
+								if err := file.Close(); err != nil {
+												panic("fclose")
+								}
+				}()
+
+				scanner := bufio.NewScanner(file)
+				all := make(map[string]Ins)
+				for scanner.Scan() {
+								l := scanner.Text()
+								parts := strings.Split(l, " ")
+								var ins Ins
+								if strings.Contains(l, " between ") {
+												ins = NewBetween(parts[0], parts[3], parts[5])
+								} else if strings.Contains(l, " is at ") {
+												coords := strings.SplitN(parts[3], ",", 2)
+												v1, err := strconv.Atoi(coords[0])
+												if err != nil {
+																panic(err)
+												}
+												v2, err := strconv.Atoi(coords[1])
+												if err != nil {
+																panic(err)
+												}
+												ins = NewAt(parts[0], v1, v2)
+								} else if strings.Contains(l, " from ") {
+												coords := strings.SplitN(parts[2], ",", 2)
+												v1, err := strconv.Atoi(coords[0])
+												if err != nil {
+																panic(err)
+												}
+												v2, err := strconv.Atoi(coords[1])
+												if err != nil {
+																panic(err)
+												}
+												ins = NewFrom(parts[0], parts[4], v1, v2)
+								} else {
+												panic("no match")
+								}
+								all[parts[0]] = ins
+
+				}
+				if err := scanner.Err(); err != nil {
+								panic("scanner")
+				}
+
+				nodes := make([]string, 0, len(all))
+				for node := range all {
+								nodes = append(nodes, node)
+				}
+				sort.Strings(nodes)
+				index := make(map[string]int, len(nodes))
+				for i, node := range nodes {
+								index[node] = i
+				}
+
+				var matrix [][]complex128
+				for _, curr := range all {
+								row := make([]complex128, len(nodes) + 1)
+								if curr.op == "bw" {
+												row[index[curr.target]] = 2
+												row[index[curr.source1]] = -1
+												row[index[curr.source2]] = -1
+												matrix = append(matrix, row)
+								} else if curr.op == "at" {
+												row[index[curr.target]] = 1
+												row[len(nodes)] = complex(float64(curr.coord1), float64(curr.coord2))
+                        matrix = append(matrix, row)
+								} else if curr.op == "fr" {
+												row[index[curr.target]] = 1
+												row[index[curr.source1]] = -1
+												row[len(nodes)] =  complex(float64(curr.coord1), float64(curr.coord2))
+												matrix = append(matrix, row)
+								} else {
+												panic("oops")
+								}
+				}
+
+				m, n := len(matrix), len(matrix[0])
+				row := 0
+				for col := range n - 1 {
+								pivot := -1
+								for i := row; i < m; i++ {
+												if abs(matrix[i][col]) > eps {
+																pivot = i
+																break
+												}
+								}
+								if pivot == -1 {
+												continue
+								}
+								matrix[row], matrix[pivot] = matrix[pivot], matrix[row]
+								divisor := matrix[row][col]
+								for j := 0; j < n; j++ {
+												matrix[row][j] /= divisor
+								}
+								for i := 0; i < m; i++ {
+												if i == row || abs(matrix[i][col]) <= eps {
+																continue
+												}
+												factor := matrix[i][col]
+												for j := 0; j < n; j++ {
+																matrix[i][j] -= factor * matrix[row][j]
+												}
+								}
+								row++
+				}
+
+				target := index["X"]
+				for _, line := range matrix {
+								if abs(line[target]-1) >= eps {
+												continue
+								}
+
+								isSolved := true
+								for i := 0; i < len(nodes); i++ {
+												if i != target && abs(line[i]) >= eps {
+																isSolved = false
+																break
+												}
+								}
+								if isSolved {
+												return fmt.Sprintf("%g,%g", real(line[len(all)]), imag(line[len(all)]))
+
+								}
+				}
+
+				return ".,."
+}
+
+func abs(z complex128) float64 {
+	return realAbs(real(z))*realAbs(real(z)) + realAbs(imag(z))*realAbs(imag(z))
+}
+
+func realAbs(x float64) float64 {
+	if x < 0 {
+		return -x
+	}
+	return x
 }
