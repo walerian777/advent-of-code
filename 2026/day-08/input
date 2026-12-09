@@ -1,0 +1,3 @@
+Seed: hgvrmpqj
+Password start: 1557
+Password length: 16
